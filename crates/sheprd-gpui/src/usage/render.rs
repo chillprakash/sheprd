@@ -192,6 +192,18 @@ impl SheprdWindow {
                     .flex_none()
                     .text_color(rgb(theme.foreground)),
             )
+            .when_some(account_label(reading), |segment, label| {
+                // Capped and truncated, so a long alias or email cannot push
+                // the usage figures out of the status bar.
+                segment.child(
+                    div()
+                        .max_w(px(ACCOUNT_LABEL_MAX_WIDTH))
+                        .min_w_0()
+                        .truncate()
+                        .text_color(rgb(theme.muted))
+                        .child(label),
+                )
+            })
             .child(
                 canvas(|_, _, _| (), move |area, _, _, _| painted.set(area))
                     .absolute()
@@ -285,6 +297,23 @@ pub(crate) fn bar_figures(
             (tightest.map(|window| meter(window, theme)), labels)
         }
     }
+}
+
+/// The widest a second slot's account label grows before it is truncated.
+const ACCOUNT_LABEL_MAX_WIDTH: f32 = 96.;
+
+/// Which account a second slot of a provider shows, beside its icon: the
+/// other Claude account's alias, else its email. Other providers show none.
+fn account_label(reading: &Reading) -> Option<SharedString> {
+    if reading.provider.id() != "claudeother" {
+        return None;
+    }
+    let account = &reading.report.as_ref()?.account;
+    account
+        .plan
+        .as_ref()
+        .or(account.email.as_ref())
+        .map(|label| SharedString::from(label.as_str().to_owned()))
 }
 
 /// The [`BAR_WINDOWS`] windows closest to their limits, in report order so

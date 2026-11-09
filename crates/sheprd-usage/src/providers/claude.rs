@@ -1,10 +1,13 @@
 //! Claude plan usage, read with Claude Code's own sign-in: the login keychain
 //! on a Mac, else `.credentials.json` in its config directory. Other accounts
-//! claude-swap manages are listed beneath it. A Claude Code pointed at another
+//! claude-swap manages, or the `accounts_file` setting lists, are listed
+//! beneath it. A Claude Code pointed at another
 //! endpoint, or signing in through an API key helper, is not using that
 //! sign-in, so it is left alone.
 
 pub(crate) mod cswap;
+mod listed;
+pub(crate) mod other;
 
 use crate::text::Text;
 use crate::{
@@ -12,7 +15,7 @@ use crate::{
     {
         model::{Account, Kind, Provider, Report, SESSION, Section, WEEK, Window, title_case},
         probe::{HostPath, Probe, Request, Secret},
-        service::{Meta, Service, Timestamp, json},
+        service::{Meta, Service, Setting, Timestamp, json},
     },
 };
 use cswap::Accounts;
@@ -41,7 +44,12 @@ pub(crate) struct SignIn {
 static META: Meta = Meta::new("claude", "Claude")
     .icon("icons/agent-claude.svg")
     .dashboard("https://claude.ai/settings/usage")
-    .status_page("https://status.anthropic.com");
+    .status_page("https://status.anthropic.com")
+    .settings(&[Setting::new(
+        "accounts_file",
+        &[],
+        "usage-claude-setting-accounts-file",
+    )]);
 
 impl Service for Claude {
     fn meta(&self) -> &'static Meta {
@@ -49,28 +57,57 @@ impl Service for Claude {
     }
 
     fn fetch(&self, probe: &mut Probe) -> Option<Result<Report>> {
-        let Accounts { active, others } = cswap::accounts(probe);
-        let report = match signed_in(probe) {
-            Some(report) => report,
+        let accounts = cswap::accounts(probe).merge(listed::accounts(probe));
+        let (report, last_known) = match signed_in(probe) {
+            Some(report) => (report, None),
             // Without Claude Code's OAuth sign-in, such as on an API-key
             // login, cswap's reading of the active account is all there is.
-            None => Ok(Report::new(
-                Provider(&Claude),
-                Account {
-                    email: Some(Text::service(&active.as_ref()?.email)),
-                    plan: None,
-                },
-                active.filter(|active| !active.windows.is_empty())?.windows,
-            )),
+            None => {
+                let active = accounts.active.as_ref()?;
+                if active.windows.is_empty() {
+                    return None;
+                }
+                let report = Report::new(
+                    Provider(&Claude),
+                    Account {
+                        email: Some(Text::service(&active.email)),
+                        plan: None,
+                    },
+                    active.windows.clone(),
+                );
+                // An old reading keeps its "last known" note in the panel.
+                (Ok(report), active.stale.then(|| active.clone()))
+            }
         };
         Some(report.map(|report| {
-            if others.is_empty() {
+            // The signed-in account is the one reported above the others,
+            // whichever account the file marks active.
+            let main = report
+                .account
+                .email
+                .as_ref()
+                .map(|email| email.as_str().to_owned());
+            let Accounts { others, .. } = accounts.signed_in_as(main.as_deref());
+            let detail: Vec<_> = last_known.into_iter().chain(others).collect();
+            if detail.is_empty() {
                 report
             } else {
-                report.with_detail(others)
+                report.with_detail(detail)
             }
         }))
     }
+}
+
+/// The email Claude Code is signed in with, read from its own config without
+/// asking the usage endpoint; none when it is not using its OAuth sign-in.
+pub(super) fn signed_in_email(probe: &mut Probe) -> Option<String> {
+    let directory = |rest: &str| HostPath::env_or("CLAUDE_CONFIG_DIR", ".claude", rest);
+    if elsewhere(probe, &directory("settings.json")) {
+        return None;
+    }
+    [directory(".claude.json"), HostPath::home(".claude.json")]
+        .iter()
+        .find_map(|path| probe.file_text(path, &["oauthAccount", "emailAddress"]))
 }
 
 /// The usage of the account Claude Code is signed in with.
