@@ -156,13 +156,15 @@ impl SheprdWindow {
         let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
         let painted = bounds.clone();
         let open = self.menu.page == Some(crate::menu::Page::Usage(provider));
+        // The second Claude account is spoken with its alias or email, as it
+        // is shown, so a screen reader can tell the two slots apart.
+        let name = match account_label(reading) {
+            Some(label) => format!("{} {label}", provider.name()),
+            None => provider.name().to_owned(),
+        };
         let spoken = match reading.report.as_ref().and_then(|report| report.tightest()) {
-            Some(tightest) => fl!(
-                "usage-segment",
-                name = provider.name(),
-                percent = tightest.percent()
-            ),
-            None => fl!("usage-segment-idle", name = provider.name()),
+            Some(tightest) => fl!("usage-segment", name = name, percent = tightest.percent()),
+            None => fl!("usage-segment-idle", name = name),
         };
         let mut segment = div()
             .id(SharedString::from(format!("usage-{key}")))

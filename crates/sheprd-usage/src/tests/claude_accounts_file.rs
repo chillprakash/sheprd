@@ -146,6 +146,28 @@ fn the_other_slot_never_repeats_the_signed_in_account() {
         Some("home@example.com"),
         "the second slot shows the account Claude Code is not signed in with"
     );
+    let (_root, shell) = host_signed_in(Some(FILE), Some("work@example.com"));
+    let report = fetch(shell, Some(&settings)).unwrap().unwrap();
+    assert_eq!(
+        report.account.email.as_ref().map(|email| email.as_str()),
+        Some("work@example.com"),
+        "without a readable sign-in, the Claude slot still shows the signed-in account"
+    );
+}
+
+#[test]
+fn a_garbage_timestamp_is_ignored_rather_than_a_panic() {
+    let file = r#"{"schemaVersion":1,"accounts":[
+      {"email":"home@example.com","active":true,"usageStatus":"ok","updatedAt":1e300,
+       "usage":{"fiveHour":{"pct":12.0,"resetsAt":"1e300"}}}]}"#;
+    let (_root, shell) = host(Some(file));
+    let settings =
+        ProviderSettings::default().with("accounts_file", "~/.cache/claude-accounts.json");
+    let report = fetch(shell, Some(&settings)).unwrap().unwrap();
+    assert_eq!(
+        report.account.email.as_ref().map(|email| email.as_str()),
+        Some("home@example.com")
+    );
 }
 
 #[test]

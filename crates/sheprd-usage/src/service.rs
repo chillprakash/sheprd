@@ -110,7 +110,9 @@ impl Timestamp {
         match self {
             Self::Number(value) if value.is_finite() && *value > 0. => {
                 let seconds = if *value > 1e11 { value / 1000. } else { *value };
-                SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs_f64(seconds))
+                // A value too large for a Duration, such as a script's
+                // garbage `1e300`, is no time rather than a panic.
+                SystemTime::UNIX_EPOCH.checked_add(Duration::try_from_secs_f64(seconds).ok()?)
             }
             Self::Number(_) => None,
             Self::Text(text) => {

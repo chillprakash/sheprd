@@ -57,7 +57,12 @@ impl Service for Claude {
     }
 
     fn fetch(&self, probe: &mut Probe) -> Option<Result<Report>> {
-        let accounts = cswap::accounts(probe).merge(listed::accounts(probe));
+        // The account Claude Code is signed in with is the active one even
+        // when its usage cannot be read, as `claudeother` decides it, so the
+        // two slots never show the same account.
+        let accounts = cswap::accounts(probe)
+            .merge(listed::accounts(probe))
+            .signed_in_as(signed_in_email(probe).as_deref());
         let (report, last_known) = match signed_in(probe) {
             Some(report) => (report, None),
             // Without Claude Code's OAuth sign-in, such as on an API-key
