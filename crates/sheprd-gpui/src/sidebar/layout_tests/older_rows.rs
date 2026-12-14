@@ -56,3 +56,19 @@ fn shortcuts_skip_folded_worktrees_only_while_the_list_folds_them(cx: &mut gpui:
     view.update(cx, |view, _| view.sidebar_visible = false);
     assert_eq!(listed(&view, cx), ["w0", "w1", "w2", "w3", "w4", "w5"]);
 }
+
+#[gpui::test]
+fn fold_older_worktrees_off_keeps_every_worktree_listed(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = older_window(cx);
+    view.update(cx, |view, _| {
+        view.config.sidebar_style.fold_older_worktrees = false;
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let key: &'static str = format!("older-local-older-shown:{REPO_KEY}").leak();
+    assert!(cx.debug_bounds(key).is_none(), "no fold row is drawn");
+    assert_eq!(
+        listed(&view, cx),
+        ["w0", "w1", "w2", "w3", "w4", "w5"],
+        "idle worktrees stay where they are"
+    );
+}

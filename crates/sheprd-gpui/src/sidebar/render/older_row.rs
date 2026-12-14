@@ -21,7 +21,8 @@ use std::collections::HashSet;
 
 impl SheprdWindow {
     /// `entries` with each group's dormant worktrees behind its fold. Nothing
-    /// folds without `activity`, as for a folded or remote device.
+    /// folds without `activity`, as for a folded or remote device, or with
+    /// `[sidebar] fold_older_worktrees = false`.
     pub(in crate::sidebar) fn fold_older_rows(
         &self,
         endpoint_id: &str,
@@ -31,6 +32,7 @@ impl SheprdWindow {
         collapsed: &HashSet<String>,
         cx: &App,
     ) -> Folded {
+        let activity = activity.filter(|_| self.config.sidebar_style.fold_older_worktrees);
         let Some(activity) = activity else {
             return Folded {
                 entries,

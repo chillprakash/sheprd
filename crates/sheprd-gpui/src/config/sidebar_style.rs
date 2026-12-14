@@ -175,6 +175,10 @@ pub struct SidebarStyle {
     /// `merge_hosts`: group workspaces by unique project across all visible
     /// hosts and backends (Herdr 1, Herdr 2, tmux). On unless turned off.
     pub merge_hosts: bool,
+    /// `fold_older_worktrees`: whether a repository's linked worktrees left
+    /// alone for a week fold into one "N older" row. On unless turned off;
+    /// off, every worktree stays listed.
+    pub fold_older_worktrees: bool,
     pub workspace_groups: WorkspaceGroups,
     pub overrides: SidebarOverrides,
     /// `ports_count`: the number of the user's servers on the bar's Ports
@@ -196,6 +200,7 @@ impl Default for SidebarStyle {
             show_agent_tab_names: false,
             hosts: BTreeMap::new(),
             merge_hosts: true,
+            fold_older_worktrees: true,
             workspace_groups: WorkspaceGroups::default(),
             overrides: SidebarOverrides::default(),
             select: SelectMode::default(),
@@ -233,6 +238,7 @@ pub(super) struct SidebarSettings {
     pub(super) merge_hosts: Option<bool>,
     pub(super) workspace_groups: Vec<String>,
     pub(super) auto_workspace_groups: Option<bool>,
+    pub(super) fold_older_worktrees: Option<bool>,
     pub(super) activity_bar: Option<bool>,
     pub(super) automations: Option<bool>,
     pub(super) ports_count: Option<bool>,
@@ -269,6 +275,7 @@ impl SidebarSettings {
             show_agent_tab_names: self.show_agent_tab_names,
             hosts,
             merge_hosts: self.merge_hosts.unwrap_or(true),
+            fold_older_worktrees: self.fold_older_worktrees.unwrap_or(true),
             workspace_groups: WorkspaceGroups {
                 roots: self
                     .workspace_groups
@@ -329,6 +336,9 @@ impl<'de> Deserialize<'de> for SidebarSettings {
                         "workspace_groups" => settings.workspace_groups = map.next_value()?,
                         "auto_workspace_groups" => {
                             settings.auto_workspace_groups = Some(map.next_value()?);
+                        }
+                        "fold_older_worktrees" => {
+                            settings.fold_older_worktrees = Some(map.next_value()?);
                         }
                         _ => {
                             map.next_value::<serde::de::IgnoredAny>()?;
