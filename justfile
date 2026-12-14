@@ -205,9 +205,12 @@ bundle profile="release" features="":
     # ad-hoc signature is the build's hash, so every rebuild loses them. Sign
     # with a stable identity when one exists: SHEPRD_SIGN_IDENTITY, else a
     # "Sheprd Dev" certificate in the keychain, else ad hoc as before.
+    # No -v on find-identity: it drops self-signed certificates, which is what
+    # "Sheprd Dev" usually is. Skip an expired one instead, which codesign
+    # would reject.
     identity="${SHEPRD_SIGN_IDENTITY:-}"
     if [ -z "$identity" ]; then
-        if security find-identity -p codesigning 2>/dev/null | grep -q '"Sheprd Dev"'; then identity="Sheprd Dev"; else identity=-; fi
+        if security find-identity -p codesigning 2>/dev/null | grep '"Sheprd Dev"' | grep -qv 'CERT_EXPIRED'; then identity="Sheprd Dev"; else identity=-; fi
     fi
     cargo build --locked $flags --target-dir target -p sheprd-gpui --features "{{features}}" -p sheprd-acp
     cargo build --locked $flags --target-dir target -p sheprd-automate -p sheprd-notify -p sheprd-remote-control
