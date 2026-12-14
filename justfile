@@ -201,6 +201,14 @@ bundle profile="release" features="":
         *) echo "Unknown profile: {{profile}} (release or debug)" >&2; exit 2 ;;
     esac
     app=target/{{profile}}/Sheprd.app
+    # macOS keeps Screen Recording and Accessibility grants by signature. An
+    # ad-hoc signature is the build's hash, so every rebuild loses them. Sign
+    # with a stable identity when one exists: SHEPRD_SIGN_IDENTITY, else a
+    # "Sheprd Dev" certificate in the keychain, else ad hoc as before.
+    identity="${SHEPRD_SIGN_IDENTITY:-}"
+    if [ -z "$identity" ]; then
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Sheprd Dev"'; then identity="Sheprd Dev"; else identity=-; fi
+    fi
     cargo build --locked $flags --target-dir target -p sheprd-gpui --features "{{features}}" -p sheprd-acp
     cargo build --locked $flags --target-dir target -p sheprd-automate -p sheprd-notify -p sheprd-remote-control
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -212,7 +220,7 @@ bundle profile="release" features="":
     cp target/{{profile}}/sheprd "$app/Contents/MacOS/sheprd"
     # The automation daemon, found beside the app's executable.
     cp target/{{profile}}/sheprd-automate "$app/Contents/MacOS/sheprd-automate"
-    codesign --force --sign - "$app/Contents/MacOS/sheprd-automate"
+    codesign --force --sign "$identity" "$app/Contents/MacOS/sheprd-automate"
     # Chats the app starts run the sheprd-acp beside its executable.
     cp target/{{profile}}/sheprd-acp "$app/Contents/MacOS/sheprd-acp"
     # Remote control runs the sheprd-remote-control beside it as a user service.
@@ -237,7 +245,7 @@ bundle profile="release" features="":
     cp macos/sheprd-share/Info.plist "$share_appex/Contents/Info.plist"
     plutil -replace CFBundleIdentifier -string so.pen.herdr-gpui.dev.share "$share_appex/Contents/Info.plist"
     plutil -lint "$share_appex/Contents/Info.plist"
-    codesign --force --sign - --entitlements assets/macos/SheprdShare.entitlements "$share_appex"
+    codesign --force --sign "$identity" --entitlements assets/macos/SheprdShare.entitlements "$share_appex"
     # Every virtual Mac mounts this disk: the installer of Sheprd Agent,
     # which lets agents work inside it.
     bash scripts/build-machine-agent.sh "$app/Contents/Resources/MachineAgent.img"
@@ -258,7 +266,7 @@ bundle profile="release" features="":
     elif [ ! -f "$bundled" ] || [ "$core" -nt "$bundled" ]; then
         rm -f "$bundled"
         cp "$core" "$bundled"
-        codesign --force --sign - "$bundled"
+        codesign --force --sign "$identity" "$bundled"
     fi
     for helper in acp automate remote-control nearby; do
         rm -f "$app/Contents/MacOS/herdr-$helper"
@@ -280,7 +288,7 @@ bundle profile="release" features="":
     # notification authorization fails without a prompt. Ad-hoc sign the
     # assembled bundle so its identity is so.pen.herdr-gpui.dev. Machine tabs
     # need the entitlements: Virtualization refuses a process without its own.
-    codesign --force --sign - --entitlements assets/macos/Sheprd.entitlements "$app"
+    codesign --force --sign "$identity" --entitlements assets/macos/Sheprd.entitlements "$app"
 
 # Link the actual optimized application and exercise its CLI without a desktop.
 test-build: build-release
